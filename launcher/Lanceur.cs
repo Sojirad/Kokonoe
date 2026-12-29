@@ -1,5 +1,5 @@
 // Kokonoe, le lanceur. Il télécharge le jeu depuis la page GitHub du projet, vérifie chaque morceau, puis le lance.
-// Il n'envoie rien, n'installe rien dans Windows, ne demande aucun droit d'administrateur. Compilé avec le compilateur fourni par Windows (csc, .NET 4).
+// Il n'envoie rien, ne demande aucun droit d'administrateur, et ne pose dans Windows qu'un raccourci sur le bureau. Compilé avec le compilateur fourni par Windows (csc, .NET 4).
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
@@ -24,8 +24,8 @@ using System.Windows.Forms;
 [assembly: AssemblyDescription("Lanceur du jeu Kokonoe")]
 [assembly: AssemblyCompany("Sojirad")]
 [assembly: AssemblyCopyright("Sojirad 2026")]
-[assembly: AssemblyVersion("1.0.1.0")]
-[assembly: AssemblyFileVersion("1.0.1.0")]
+[assembly: AssemblyVersion("1.0.2.0")]
+[assembly: AssemblyFileVersion("1.0.2.0")]
 
 public class Morceau { public string n { get; set; } public string t { get; set; } public long s { get; set; } public long z { get; set; } public string h { get; set; } }
 public class Fichier { public string p { get; set; } public long s { get; set; } public string h { get; set; } public List<Morceau> m { get; set; } }
@@ -36,7 +36,7 @@ public class Etat { public string version { get; set; } public Dictionary<string
 /// Ce qui télécharge et vérifie. Aucun affichage ici.
 public class Moteur
 {
-    public const string LANCEUR = "1.0.1";
+    public const string LANCEUR = "1.0.2";
     public readonly string Base, Dossier; public Version_ V; public Etat E = new Etat { fichiers = new Dictionary<string, Connu>() };
     public long Total, Fait; public string Quoi = ""; public volatile bool Arret; readonly object verrou = new object();
     readonly JavaScriptSerializer J = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
@@ -135,6 +135,37 @@ public class Moteur
     public static bool Redist() { try { using (var k = Microsoft.Win32.RegistryKey.OpenBaseKey(Microsoft.Win32.RegistryHive.LocalMachine, Microsoft.Win32.RegistryView.Registry64).OpenSubKey(@"SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\x64")) return k != null && Convert.ToInt32(k.GetValue("Installed", 0)) == 1; } catch { return true; } }
 }
 
+// Le raccourci du bureau, posé par Windows lui-même (IShellLink).
+[ComImport, Guid("00021401-0000-0000-C000-000000000046")] class LienWindows { }
+[ComImport, InterfaceType(ComInterfaceType.InterfaceIsIUnknown), Guid("000214F9-0000-0000-C000-000000000046")] interface ILien
+{
+    void GetPath([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder f, int n, IntPtr d, uint o); void GetIDList(out IntPtr p); void SetIDList(IntPtr p); void GetDescription([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder n, int m); void SetDescription([MarshalAs(UnmanagedType.LPWStr)] string n);
+    void GetWorkingDirectory([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder d, int m); void SetWorkingDirectory([MarshalAs(UnmanagedType.LPWStr)] string d); void GetArguments([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder a, int m); void SetArguments([MarshalAs(UnmanagedType.LPWStr)] string a); void GetHotkey(out short k); void SetHotkey(short k); void GetShowCmd(out int c); void SetShowCmd(int c);
+    void GetIconLocation([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder i, int m, out int n); void SetIconLocation([MarshalAs(UnmanagedType.LPWStr)] string i, int n); void SetRelativePath([MarshalAs(UnmanagedType.LPWStr)] string r, uint z); void Resolve(IntPtr h, uint f); void SetPath([MarshalAs(UnmanagedType.LPWStr)] string f);
+}
+public static class Raccourci
+{
+    static string Bureau()
+    {
+#if ESSAI
+        string e = Environment.GetEnvironmentVariable("KOKONOE_BUREAU"); if (!string.IsNullOrEmpty(e)) return e;
+#endif
+        return Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+    }
+    /// Une seule fois par installation : si le joueur le supprime, il ne revient pas. S'il est là et que le lanceur a changé de place, il est remis à jour.
+    public static bool Poser(string dossier)
+    {
+        try
+        {
+            string marque = Path.Combine(dossier, "raccourci.txt"), lien = Path.Combine(Bureau(), "Kokonoe.lnk"), moi = Application.ExecutablePath; bool deja = File.Exists(marque);
+            if (deja && (!File.Exists(lien) || File.ReadAllText(marque).Trim() == moi)) return false;
+            var l = (ILien)new LienWindows(); l.SetPath(moi); l.SetWorkingDirectory(Path.GetDirectoryName(moi)); l.SetIconLocation(moi, 0); l.SetDescription("Kokonoe : The Seven Moons of Vengeance"); ((System.Runtime.InteropServices.ComTypes.IPersistFile)l).Save(lien, true);
+            File.WriteAllText(marque, moi, new UTF8Encoding(false)); return true;
+        }
+        catch { return false; }
+    }
+}
+
 public class Fenetre : Form
 {
     [DllImport("user32.dll")] static extern int SendMessage(IntPtr h, int m, int w, int l); [DllImport("user32.dll")] static extern bool ReleaseCapture();
@@ -169,6 +200,7 @@ public class Fenetre : Form
     {
         Dire(T("Je regarde s'il y a du nouveau…", "Checking for news…")); M.V = null; Fond_(M.Chercher, () =>
         {
+            if (M.Installe) Raccourci.Poser(M.Dossier);      // les jeux installés avant ce lanceur ont droit au leur
             if (M.AJour) Dire("Version " + M.V.version, T("Tout est à jour.", "Everything is up to date.")); else Dire((M.Installe ? T("Mise à jour : ", "Update: ") : "Version ") + M.V.version, Go(M.APrendre) + T(" à télécharger au plus. Tu peux fermer et reprendre plus tard.", " to download at most. You can close and resume later."));
             if (M.V.lanceur != null && Version.Parse(M.V.lanceur) > Version.Parse(Moteur.LANCEUR)) Dire(info, T("Un nouveau lanceur est disponible sur la page du jeu.", "A new launcher is available on the game page."));
         });
@@ -182,7 +214,7 @@ public class Fenetre : Form
         {
             if (travail) { if (M.V != null) M.Arret = true; return; }
             if (M.V == null && !M.Installe) { Verifier(); return; } if (M.V == null || M.AJour) { Jouer(); return; } if (EnJeu()) { Dire(T("Le jeu est ouvert.", "The game is running."), T("Ferme-le avant de le mettre à jour.", "Close it before updating.")); return; }
-            Dire(T("Téléchargement de la version ", "Downloading version ") + M.V.version); Fond_(M.Installer, () => Dire("Version " + M.V.version, T("C'est prêt.", "Ready."))); return;
+            Dire(T("Téléchargement de la version ", "Downloading version ") + M.V.version); Fond_(M.Installer, () => Dire("Version " + M.V.version, Raccourci.Poser(M.Dossier) ? T("C'est prêt. Un raccourci t'attend sur le bureau.", "Ready. A shortcut is waiting on your desktop.") : T("C'est prêt.", "Ready."))); return;
         }
         if (z == 1) { using (var d = new FolderBrowserDialog { Description = T("Où installer Kokonoe ?", "Where should Kokonoe be installed?"), ShowNewFolderButton = true }) if (d.ShowDialog(this) == DialogResult.OK) { string c = d.SelectedPath; if (!File.Exists(Path.Combine(c, "installe.json")) && Directory.Exists(c) && Directory.EnumerateFileSystemEntries(c).Any()) c = Path.Combine(c, "Kokonoe jeu"); try { File.WriteAllText(Reglage, c); } catch { } M = new Moteur(adresse, c); Verifier(); } }
         if (z == 2) { M.Oublier(); if (M.V == null) Verifier(); else { Dire(T("Je relis tous les fichiers…", "Checking every file…")); Fond_(M.Installer, () => Dire("Version " + M.V.version, T("Tout est en ordre.", "All good."))); } }

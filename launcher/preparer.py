@@ -29,6 +29,6 @@ with ThreadPoolExecutor(6) as X:
                 for b in lot: H.update(b); s += len(b)
                 at += list(X.map(bout, lot))
         F.append(dict(p=p, s=s, h=H.hexdigest(), m=at))
-V = dict(version=ver, date=datetime.date.today().isoformat(), lanceur='1.0.1', programme='NeufEnceintes/Binaries/Win64/NeufEnceintes.exe', notes=notes, fichiers=F)
+V = dict(version=ver, date=datetime.date.today().isoformat(), lanceur='1.0.2', programme='NeufEnceintes/Binaries/Win64/NeufEnceintes.exe', notes=notes, fichiers=F)
 json.dump(V, open(os.path.join(out, 'kokonoe.json'), 'w', encoding='utf8'), ensure_ascii=False, separators=(',', ':'))
 print(len(F), 'fichiers', round(sum(f['s'] for f in F) / 1e9, 2), 'Go ; à envoyer :', len(faits), 'morceaux', round(sum(m['z'] for m in faits.values()) / 1e9, 2), 'Go')
