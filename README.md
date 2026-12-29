@@ -9,6 +9,8 @@ Un jeu de **Sojirad**. An 1016 : Tsubame, acrobate, venge sa troupe dans un pala
 
 ## Jouer
 
+![Le launcher](launcher.png)
+
 1. **[Télécharge le launcher](https://github.com/Sojirad/Kokonoe/releases/latest/download/Kokonoe.Launcher.exe)**
 2. Pose-le dans un dossier où il y a au moins 10 Go de libres, puis ouvre-le.
 3. Clique sur **Installer**, puis sur **Jouer**.
