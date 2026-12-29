@@ -24,8 +24,8 @@ using System.Windows.Forms;
 [assembly: AssemblyDescription("Lanceur du jeu Kokonoe")]
 [assembly: AssemblyCompany("Sojirad")]
 [assembly: AssemblyCopyright("Sojirad 2026")]
-[assembly: AssemblyVersion("1.0.0.0")]
-[assembly: AssemblyFileVersion("1.0.0.0")]
+[assembly: AssemblyVersion("1.0.1.0")]
+[assembly: AssemblyFileVersion("1.0.1.0")]
 
 public class Morceau { public string n { get; set; } public string t { get; set; } public long s { get; set; } public long z { get; set; } public string h { get; set; } }
 public class Fichier { public string p { get; set; } public long s { get; set; } public string h { get; set; } public List<Morceau> m { get; set; } }
@@ -36,7 +36,7 @@ public class Etat { public string version { get; set; } public Dictionary<string
 /// Ce qui télécharge et vérifie. Aucun affichage ici.
 public class Moteur
 {
-    public const string LANCEUR = "1.0.0";
+    public const string LANCEUR = "1.0.1";
     public readonly string Base, Dossier; public Version_ V; public Etat E = new Etat { fichiers = new Dictionary<string, Connu>() };
     public long Total, Fait; public string Quoi = ""; public volatile bool Arret; readonly object verrou = new object();
     readonly JavaScriptSerializer J = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
@@ -159,7 +159,9 @@ public class Fenetre : Form
         horloge.Tick += (o, e) => { if (WindowState == FormWindowState.Minimized) return; Bouger(); if (travail) { var t = DateTime.Now; double s = (t - avT).TotalSeconds; if (s > 1) { long f = M.Fait; double d = Math.Max(0, (f - avF) / s); debit = debit <= 0 ? d : debit * .7 + d * .3; avF = f; avT = t; } } Invalidate(); }; horloge.Start(); MouseMove += (o, e) => { sx = (e.X - 500) / 500f; sy = (e.Y - 334) / 334f; };
         Shown += (o, e) => { M = new Moteur(adresse, DossierDepart()); Verifier(); }; FormClosing += (o, e) => { if (M != null) M.Arret = true; };
     }
+#if ESSAI
     public void Essai() { Clic(0); }
+#endif
     int Zone(Point p) { if (rFermer.Contains(p)) return 3; if (rMini.Contains(p)) return 4; if (rJouer.Contains(p)) return 0; if (!travail && rDossier.Contains(p)) return 1; if (!travail && M != null && M.Installe && rReparer.Contains(p)) return 2; return -1; }
     void Dire(string i, string d = "") { if (IsDisposed) return; if (InvokeRequired) { try { BeginInvoke((Action)(() => Dire(i, d))); } catch { } return; } info = i; detail = d; Invalidate(); }
     void Fond_(Action a, Action fin) { travail = true; debit = 0; avF = 0; avT = DateTime.Now; Invalidate(); new Thread(() => { Exception x = null; try { a(); } catch (Exception e) { x = e; } if (IsDisposed || M.Arret && x is OperationCanceledException && Disposing) return; try { BeginInvoke((Action)(() => { travail = false; if (x is OperationCanceledException) { M.Arret = false; Dire(T("En pause.", "Paused."), T("Ce qui est déjà pris est gardé.", "What you already have is kept.")); } else if (x != null) Dire(T("Ça n'a pas marché.", "That did not work."), x.Message); else fin(); Invalidate(); })); } catch { } }) { IsBackground = true }.Start(); }
@@ -247,9 +249,11 @@ public static class Depart
     [STAThread] public static int Main(string[] a)
     {
         ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072; ServicePointManager.DefaultConnectionLimit = 12; string depot; using (var s = new StreamReader(Assembly.GetExecutingAssembly().GetManifestResourceStream("depot.txt"))) depot = s.ReadToEnd().Trim();
+#if ESSAI      // mes essais seulement : rien de tout ça dans le launcher distribué
         // essai sans fenêtre : --essai adresse dossier  (adresse locale seulement)
         if (a.Length == 3 && a[0] == "--essai" && a[1].StartsWith("http://127.0.0.1:")) { try { var m = new Moteur(a[1], a[2]); m.Chercher(); long n = m.APrendre; m.Installer(); File.WriteAllText(Path.Combine(a[2], "essai.txt"), "OK " + m.E.version + " " + n + " " + m.AJour); return 0; } catch (Exception x) { Directory.CreateDirectory(a[2]); File.WriteAllText(Path.Combine(a[2], "essai.txt"), "ECHEC " + x); return 1; } }
         if (a.Length >= 2 && a[0] == "--photo") { Application.EnableVisualStyles(); var f = new Fenetre(depot); var t = new System.Windows.Forms.Timer { Interval = a.Length > 3 ? int.Parse(a[3]) : 7000 }; f.Opacity = 0; f.ShowInTaskbar = false; if (a.Length >= 3 && depot.StartsWith("http://127.0.0.1:")) { var c = new System.Windows.Forms.Timer { Interval = 2500 }; c.Tick += (o, e) => { c.Stop(); f.Essai(); }; c.Start(); } t.Tick += (o, e) => { using (var b = new Bitmap(f.Width, f.Height)) { f.DrawToBitmap(b, new Rectangle(0, 0, f.Width, f.Height)); b.Save(a[1]); } f.Close(); }; t.Start(); Application.Run(f); return 0; }
+#endif
         bool seul; using (new Mutex(true, "KokonoeLanceur", out seul)) { if (!seul) return 0; Application.EnableVisualStyles(); Application.Run(new Fenetre(depot)); } return 0;
     }
 }
